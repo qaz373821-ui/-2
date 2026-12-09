@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>全國農業類技藝競賽｜園藝職種選手訓練系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; background-color: #f3f6f4; }
+    .card-flip { perspective: 1000px; }
+    .card-inner { transition: transform 0.5s; transform-style: preserve-3d; position: relative; }
+    .card-flipped .card-inner { transform: rotateY(180deg); }
+    .card-front, .card-back { backface-visibility: hidden; }
+    .card-back { transform: rotateY(180deg); }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-emerald-800 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="text-2xl">🌱</span>
+        <div>
+          <h1 class="font-bold text-lg leading-tight">園藝職種選手訓練系統</h1>
+          <p class="text-xs text-emerald-200">全國高級中等學校農業類學生技藝競賽</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <select id="studentSelect" onchange="changeStudent()" class="bg-emerald-900 text-white text-sm rounded-lg px-3 py-1.5 border border-emerald-600 focus:outline-none">
+          <option value="">-- 請選擇選手代號 --</option>
+        </select>
+        <button onclick="openAdminModal()" class="bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs px-3 py-1.5 rounded-lg shadow transition">
+          🔑 老師管理
+        </button>
+      </div>
+    </div>
+
+    <!-- 功能分頁選單 -->
+    <nav class="bg-emerald-900/80 border-t border-emerald-700">
+      <div class="max-w-5xl mx-auto px-2 flex overflow-x-auto text-sm font-medium">
+        <button onclick="switchTab('dashboard')" id="tab-dashboard" class="nav-btn px-4 py-2.5 border-b-2 border-amber-400 text-amber-300 whitespace-nowrap">📊 進度總覽</button>
+        <button onclick="switchTab('quiz')" id="tab-quiz" class="nav-btn px-4 py-2.5 border-b-2 border-transparent text-emerald-100 hover:text-white whitespace-nowrap">📝 學科測驗</button>
+        <button onclick="switchTab('wrong')" id="tab-wrong" class="nav-btn px-4 py-2.5 border-b-2 border-transparent text-emerald-100 hover:text-white whitespace-nowrap">📕 個人錯題本 <span id="wrongBadge" class="ml-1 bg-rose-500 text-white text-xs px-1.5 py-0.5 rounded-full">0</span></button>
+        <button onclick="switchTab('flashcard')" id="tab-flashcard" class="nav-btn px-4 py-2.5 border-b-2 border-transparent text-emerald-100 hover:text-white whitespace-nowrap">🌿 識別閃卡</button>
+        <button onclick="switchTab('practice')" id="tab-practice" class="nav-btn px-4 py-2.5 border-b-2 border-transparent text-emerald-100 hover:text-white whitespace-nowrap">🛠️ 術科與熟練度</button>
+        <button onclick="switchTab('admin')" id="tab-admin" class="nav-btn hidden px-4 py-2.5 border-b-2 border-transparent text-amber-300 whitespace-nowrap">⚙️ 老師後台</button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- 載入狀態提示列 -->
+  <div id="loadingBar" class="bg-amber-100 text-amber-900 text-xs text-center py-1.5 font-medium">
+    ⏳ 正在與 Google 雲端資料庫同步最新題庫與紀錄...
+  </div>
+
+  <!-- 主內容區 -->
+  <main class="max-w-5xl w-full mx-auto px-4 py-6 flex-1">
+
+    <!-- ==================== 1. 進度總覽 ==================== -->
+    <section id="view-dashboard" class="space-y-5">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-bold text-slate-400 uppercase">距離正式競賽倒數</p>
+            <p id="countdownDays" class="text-3xl font-extrabold text-emerald-700 mt-1">-- 天</p>
+            <p id="examDateDisplay" class="text-xs text-slate-500 mt-1">目標日期：載入中</p>
+          </div>
+          <span class="text-4xl">⏳</span>
+        </div>
+
+        <div class="md:col-span-2 bg-amber-50 rounded-xl p-5 shadow-sm border border-amber-200">
+          <div class="flex items-center gap-2 text-amber-800 font-bold text-sm mb-1.5">
+            <span>📢 指導老師注意事項公告欄</span>
+          </div>
+          <p id="announcementText" class="text-slate-700 text-sm leading-relaxed whitespace-pre-line">載入公告中...</p>
+        </div>
+      </div>
+
+      <!-- 選手個人現階段訓練進度 -->
+      <div class="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 class="text-lg font-bold text-slate-800">📈 現階段訓練進度與熟練度（<span id="dashStudentName" class="text-emerald-700">未選擇選手</span>）</h2>
+          <button onclick="syncAllData(true)" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg">🔄 重新整理數據</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+          <div class="bg-emerald-50/70 rounded-xl p-4 border border-emerald-100">
+            <p class="text-xs text-emerald-700 font-bold">學科累計測驗次數</p>
+            <p id="statQuizCount" class="text-2xl font-extrabold text-emerald-900 mt-1">0 次</p>
+            <p id="statQuizAvg" class="text-xs text-slate-500 mt-1">平均得分：-- 分</p>
+          </div>
+          <div class="bg-teal-50/70 rounded-xl p-4 border border-teal-100">
+            <p class="text-xs text-teal-700 font-bold">識別閃卡熟練比例</p>
+            <p id="statIdRate" class="text-2xl font-extrabold text-teal-900 mt-1">0%</p>
+            <p id="statIdDetail" class="text-xs text-slate-500 mt-1">已熟練 0 / 共 0 張</p>
+          </div>
+          <div class="bg-sky-50/70 rounded-xl p-4 border border-sky-100">
+            <p class="text-xs text-sky-700 font-bold">術科實作累計練習</p>
+            <p id="statPracCount" class="text-2xl font-extrabold text-sky-900 mt-1">0 次</p>
+            <p id="statPracLatest" class="text-xs text-slate-500 mt-1">最近項目：尚無紀錄</p>
+          </div>
+        </div>
+
+        <h3 class="text-sm font-bold text-slate-700 mb-3">各項目練習完成度與紀錄明細</h3>
+        <div id="progressBarsContainer" class="space-y-3 text-sm">
+          <p class="text-slate-400 text-xs">請先於右上角選擇你的選手代號以檢視個人進度。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 學科測驗練習網 ==================== -->
+    <section id="view-quiz" class="hidden space-y-5">
+      <div id="quizSetupCard" class="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+        <h2 class="text-lg font-bold text-slate-800 mb-1">📝 園藝學科模擬測驗設定</h2>
+        <p class="text-xs text-slate-500 mb-4">系統將自動打亂選項（A/B/C/D）順序，交卷後自動批改並將錯題收錄至「個人錯題本」。</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">1. 出題範圍 / 年度</label>
+            <select id="quizYearSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+              <option value="ALL">全部歷屆題庫混合隨機抽題</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">2. 測驗題數</label>
+            <select id="quizCountSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+              <option value="25">25 題（快速練習）</option>
+              <option value="50" selected>50 題（正式競賽模擬）</option>
+              <option value="ALL">該年度全部題目</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">3. 選項防背誦機制</label>
+            <select id="quizShuffleSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+              <option value="YES" selected>開啟（選項順序隨機洗牌）</option>
+              <option value="NO">關閉（維持原試卷順序）</option>
+            </select>
+          </div>
+        </div>
+
+        <button onclick="startQuiz(false)" class="w-full sm:w-auto bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-6 py-2.5 rounded-lg shadow transition">
+          🚀 開始測驗
+        </button>
+      </div>
+
+      <!-- 作答進行中區域 -->
+      <div id="quizActiveArea" class="hidden space-y-4">
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center justify-between sticky top-24 z-20">
+          <div>
+            <span id="quizTitleBadge" class="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded">模擬測驗</span>
+            <span id="quizProgressText" class="text-sm font-bold text-slate-700 ml-2">已作答 0 / 50 題</span>
+          </div>
+          <button onclick="submitQuiz()" class="bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-sm px-4 py-2 rounded-lg shadow">
+            ✅ 交卷並批改
+          </button>
+        </div>
+
+        <div id="quizQuestionsList" class="space-y-4"></div>
+      </div>
+
+      <!-- 測驗結果總結 -->
+      <div id="quizResultArea" class="hidden bg-white rounded-xl p-6 shadow-sm border border-slate-200 space-y-4">
+        <div class="text-center border-b pb-4">
+          <p class="text-sm text-slate-500">本次學科測驗成績</p>
+          <p id="quizScoreText" class="text-5xl font-extrabold text-emerald-700 my-2">0 分</p>
+          <p id="quizScoreDetail" class="text-xs text-slate-600">答對 0 題 / 共 0 題</p>
+          <div class="mt-4 flex justify-center gap-3">
+            <button onclick="resetQuizView()" class="bg-emerald-700 text-white text-sm font-bold px-4 py-2 rounded-lg">再測驗一次</button>
+            <button onclick="switchTab('wrong')" class="bg-rose-600 text-white text-sm font-bold px-4 py-2 rounded-lg">前往錯題本複習</button>
+          </div>
+        </div>
+        <div id="quizReviewList" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 個人錯題本 ==================== -->
+    <section id="view-wrong" class="hidden space-y-4">
+      <div class="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-800">📕 個人專屬錯題本</h2>
+            <p class="text-xs text-slate-500">凡是在測驗中答錯的題目都會自動收錄於此，重練答對後可移除。</p>
+          </div>
+          <button onclick="startQuiz(true)" id="btnRetryWrong" class="bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold px-4 py-2 rounded-lg shadow">
+            🔥 錯題全部重練
+          </button>
+        </div>
+        <div id="wrongListContainer" class="space-y-3 mt-4"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. 識別閃卡訓練 ==================== -->
+    <section id="view-flashcard" class="hidden space-y-4">
+      <div class="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-800">🌿 園藝植物與資材識別（閃卡翻牌模式）</h2>
+            <p class="text-xs text-slate-500">看圖心裡默念「中文正名」➔ 點擊卡片翻牌確認答案 ➔ 標記熟練度。</p>
+          </div>
+          <div class="flex gap-2">
+            <select id="idFilterSelect" onchange="filterFlashcards()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
+              <option value="ALL">全部圖庫</option>
+              <option value="WEAK">只看「需加強」卡片</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="flashcardContainer" class="max-w-md mx-auto">
+          <div id="emptyIdNotice" class="text-center py-10 text-slate-400 text-sm">
+            目前「識別圖庫」尚無照片資料，待老師上傳識別題庫後即可在此翻牌練習！
+          </div>
+
+          <div id="flashcardBox" class="hidden space-y-4">
+            <div class="flex justify-between text-xs text-slate-500 font-bold">
+              <span id="fcCounter">第 1 / 1 張</span>
+              <span id="fcStatusBadge" class="px-2 py-0.5 rounded bg-slate-100">未標記</span>
+            </div>
+
+            <div onclick="flipCard()" class="cursor-pointer bg-slate-50 border-2 border-emerald-200 rounded-2xl p-4 text-center shadow-sm hover:border-emerald-400 transition min-h-[300px] flex flex-col items-center justify-center">
+              <img id="fcImage" src="" alt="識別照片" class="max-h-60 rounded-lg object-contain mx-auto mb-3" />
+              <p id="fcPromptHint" class="text-xs text-emerald-700 font-bold">👆 點擊卡片翻看中文正名</p>
+              <div id="fcAnswerBox" class="hidden mt-2 pt-3 border-t border-slate-200 w-full">
+                <p class="text-xs text-slate-400">中文正名</p>
+                <p id="fcName" class="text-2xl font-extrabold text-emerald-800 my-1"></p>
+                <p id="fcNote" class="text-xs text-slate-500"></p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <button onclick="prevCard()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-2.5 rounded-xl text-sm">⬅️ 上一張</button>
+              <button onclick="markCard('WEAK')" class="bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold py-2.5 rounded-xl text-sm">⚠️ 需加強</button>
+              <button onclick="markCard('MASTERED')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl text-sm">✅ 已熟練</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. 術科與熟練度 ==================== -->
+    <section id="view-practice" class="hidden space-y-5">
+      <div class="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+        <h2 class="text-lg font-bold text-slate-800 mb-1">🛠️ 術科實作練習與評分回報</h2>
+        <p class="text-xs text-slate-500 mb-4">每次練習完成後，請在此填報操作花費時間與熟練度評分，系統會自動累積你的練習次數。</p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- 左側：SOP 與評分重點檢核 -->
+          <div class="bg-slate-50 rounded-xl p-4 border border-slate-200">
+            <label class="block text-xs font-bold text-slate-600 mb-1">選擇術科項目檢視 SOP 與扣分重點</label>
+            <select id="pracSelect" onchange="renderPracSOP()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white mb-3">
+              <option value="">-- 請選擇術科項目 --</option>
+            </select>
+            <div id="pracSopContent" class="text-xs text-slate-600 leading-relaxed whitespace-pre-line bg-white p-3.5 rounded-lg border border-slate-200 min-h-[160px]">
+              待老師匯入術科項目後，此處將顯示該項目的標準作業流程（SOP）與扣分重點提示。
+            </div>
+          </div>
+
+          <!-- 右側：選手填報表單 -->
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">練習項目名稱（可直接選取或手動輸入）</label>
+              <input type="text" id="pracInputName" placeholder="例如：柑橘切接、蝴蝶蘭瓶苗出瓶上盆" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">單次花費時間（分鐘）</label>
+                <input type="number" id="pracInputTime" placeholder="例如：35" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">模擬考得分 / 自評分</label>
+                <input type="number" id="pracInputScore" placeholder="例如：85" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">評分標準細項檢核 / 自我檢討備註</label>
+              <textarea id="pracInputNote" rows="3" placeholder="紀錄本次扣分項目或操作心得（例如：接穗削面平整度待加強、綁縛速度提升）" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+            </div>
+            <button onclick="submitPracticeRecord()" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-lg shadow transition">
+              💾 登錄本次術科訓練紀錄
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 歷史術科紀錄列表 -->
+      <div class="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+        <h3 class="text-sm font-bold text-slate-700 mb-3">📋 個人近期術科練習紀錄</h3>
+        <div id="pracHistoryList" class="space-y-2 text-xs"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. 老師專屬管理後台 ==================== -->
+    <section id="view-admin" class="hidden space-y-5">
+      <div class="bg-amber-50 border border-amber-300 rounded-xl p-5">
+        <h2 class="text-lg font-bold text-amber-900 mb-3">⚙️ 指導老師專屬管理中心</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">比賽目標日期（倒數計時器）</label>
+            <input type="date" id="adminExamDate" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">選手代號名單（以逗號分隔）</label>
+            <input type="text" id="adminStudents" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 mb-1">首頁注意事項公告欄</label>
+            <textarea id="adminAnnouncement" rows="3" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></textarea>
+          </div>
+        </div>
+        <button onclick="saveAdminConfig()" class="mt-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm px-5 py-2 rounded-lg shadow">
+          💾 儲存並同步至全隊手機
+        </button>
+      </div>
+
+      <!-- 全隊 5 位選手訓練總覽表 -->
+      <div class="bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-800 mb-3">📊 全體選手訓練數據總表</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b">
+                <th class="p-2.5">選手代號</th>
+                <th class="p-2.5">學科測驗次數</th>
+                <th class="p-2.5">學科平均分</th>
+                <th class="p-2.5">術科練習次數</th>
+                <th class="p-2.5">最近訓練動態</th>
+              </tr>
+            </thead>
+            <tbody id="adminSummaryTable" class="divide-y"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 老師密碼驗證視窗 -->
+  <div id="adminModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
+      <h3 class="text-lg font-bold text-slate-800 mb-1">🔑 指導老師管理驗證</h3>
+      <p class="text-xs text-slate-500 mb-4">請輸入管理密碼以解鎖後台設定與全隊總表。</p>
+      <input type="password" id="adminPwdInput" placeholder="請輸入管理密碼" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm mb-4" />
+      <div class="flex justify-end gap-2">
+        <button onclick="closeAdminModal()" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg">取消</button>
+        <button onclick="verifyAdminLogin()" class="px-4 py-2 text-xs font-bold bg-emerald-700 text-white rounded-lg hover:bg-emerald-800">確認登入</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 已直接綁定你部署的 Google Apps Script API 網址
+    const API_URL = "https://script.google.com/macros/s/AKfycbzjb_tLjqd1J1IITsvqpeGqEXF05zp_QwDZ7L71NhUkuCIWE3vzuv15YZp-0Zz3HmVq/exec";
+
+    let appData = {
+      config: {},
+      questions: [],
+      idCards: [],
+      practices: [],
+      records: []
+    };
+
+    let currentStudent = localStorage.getItem("horti_student") || "";
+    let adminPassword = "";
+    let currentQuizList = [];
+    let userAnswers = {};
+    let fcFiltered = [];
+    let fcIndex = 0;
+
+    // 初始化載入
+    window.onload = async () => {
+      await syncAllData(false);
+    };
+
+    async function syncAllData(forceRefresh) {
+      const bar = document.getElementById("loadingBar");
+      bar.classList.remove("hidden");
+      bar.textContent = "⏳ 正在與 Google 雲端資料庫同步最新題庫與紀錄...";
+
+      try {
+        const [initRes, recRes] = await Promise.all([
+          fetch(`${API_URL}?action=getInitData`).then(r => r.json()),
+          fetch(`${API_URL}?action=getRecords`).then(r => r.json())
+        ]);
+
+        if (initRes.status === "ok") {
+          appData.config = initRes.config || {};
+          appData.questions = initRes.questions || [];
+          appData.idCards = initRes.idCards || [];
+          appData.practices = initRes.practices || [];
+        }
+        if (recRes.status === "ok") {
+          appData.records = recRes.records || [];
+        }
+
+        renderConfigAndDropdowns();
+        refreshStudentDashboard();
+        bar.textContent = `✅ 雲端同步完成（目前題庫共 ${appData.questions.length} 題）`;
+        setTimeout(() => bar.classList.add("hidden"), 2500);
+      } catch (err) {
+        bar.textContent = "⚠️ 連線雲端失敗，請確認網路狀態或稍後再試。";
+      }
+    }
+
+    function renderConfigAndDropdowns() {
+      // 公告與倒數
+      const examDateStr = appData.config["比賽日期"] || "2027-10-15";
+      document.getElementById("examDateDisplay").textContent = `目標日期：${examDateStr}`;
+      const diff = Math.ceil((new Date(examDateStr) - new Date()) / (1000 * 60 * 60 * 24));
+      document.getElementById("countdownDays").textContent = diff > 0 ? `${diff} 天` : "比賽進行中";
+      document.getElementById("announcementText").textContent = appData.config["公告內容"] || "暫無公告事項";
+
+      // 選手下拉選單
+      const studentsRaw = appData.config["選手名單"] || "選手A,選手B,選手C,選手D,選手E";
+      const students = studentsRaw.split(",").map(s => s.trim()).filter(Boolean);
+      const sel = document.getElementById("studentSelect");
+      sel.innerHTML = `<option value="">-- 請選擇選手代號 --</option>` +
+        students.map(s => `<option value="${s}" ${s === currentStudent ? "selected" : ""}>${s}</option>`).join("");
+
+      // 學科年度選單
+      const years = [...new Set(appData.questions.map(q => q.year))].sort();
+      const ySel = document.getElementById("quizYearSelect");
+      ySel.innerHTML = `<option value="ALL">全部歷屆題庫混合隨機抽題（共 ${appData.questions.length} 題）</option>` +
+        years.map(y => {
+          const cnt = appData.questions.filter(q => q.year === y).length;
+          return `<option value="${y}">${y} 學年度（${cnt} 題）</option>`;
+        }).join("");
+
+      // 術科選單
+      const pSel = document.getElementById("pracSelect");
+      pSel.innerHTML = `<option value="">-- 請選擇術科項目 --</option>` +
+        appData.practices.map((p, idx) => `<option value="${idx}">${p.name}</option>`).join("");
+
+      // 識別閃卡初始化
+      filterFlashcards();
+    }
+
+    function changeStudent() {
+      currentStudent = document.getElementById("studentSelect").value;
+      localStorage.setItem("horti_student", currentStudent);
+      refreshStudentDashboard();
+    }
+
+    function getWrongQuestionIds() {
+      if (!currentStudent) return [];
+      const key = `horti_wrong_${currentStudent}`;
+      return JSON.parse(localStorage.getItem(key) || "[]");
+    }
+
+    function saveWrongQuestionIds(ids) {
+      if (!currentStudent) return;
+      const key = `horti_wrong_${currentStudent}`;
+      localStorage.setItem(key, JSON.stringify([...new Set(ids)]));
+      refreshStudentDashboard();
+    }
+
+    function refreshStudentDashboard() {
+      document.getElementById("dashStudentName").textContent = currentStudent || "未選擇選手";
+      const wrongIds = getWrongQuestionIds();
+      document.getElementById("wrongBadge").textContent = wrongIds.length;
+      renderWrongBook();
+
+      const myRecs = appData.records.filter(r => r.student === currentStudent);
+      const quizRecs = myRecs.filter(r => r.type === "學科測驗");
+      const pracRecs = myRecs.filter(r => r.type === "術科練習");
+
+      document.getElementById("statQuizCount").textContent = `${quizRecs.length} 次`;
+      if (quizRecs.length > 0) {
+        const avg = Math.round(quizRecs.reduce((acc, r) => acc + Number(r.score || 0), 0) / quizRecs.length);
+        document.getElementById("statQuizAvg").textContent = `平均得分：${avg} 分`;
+      } else {
+        document.getElementById("statQuizAvg").textContent = `平均得分：-- 分`;
+      }
+
+      // 識別卡進度
+      const idStatusMap = JSON.parse(localStorage.getItem(`horti_id_${currentStudent}`) || "{}");
+      const masteredCount = Object.values(idStatusMap).filter(v => v === "MASTERED").length;
+      const totalCards = appData.idCards.length;
+      const rate = totalCards > 0 ? Math.round((masteredCount / totalCards) * 100) : 0;
+      document.getElementById("statIdRate").textContent = `${rate}%`;
+      document.getElementById("statIdDetail").textContent = `已熟練 ${masteredCount} / 共 ${totalCards} 張`;
+
+      // 術科統計
+      document.getElementById("statPracCount").textContent = `${pracRecs.length} 次`;
+      document.getElementById("statPracLatest").textContent = pracRecs.length > 0 ? `最近項目：${pracRecs[pracRecs.length - 1].item}` : "最近項目：尚無紀錄";
+
+      // 渲染進度條
+      const container = document.getElementById("progressBarsContainer");
+      if (!currentStudent) {
+        container.innerHTML = `<p class="text-slate-400 text-xs">請先於右上角選擇你的選手代號以檢視個人進度。</p>`;
+        return;
+      }
+
+      const quizTarget = 20;
+      const quizPct = Math.min(100, Math.round((quizRecs.length / quizTarget) * 100));
+      const pracTarget = 15;
+      const pracPct = Math.min(100, Math.round((pracRecs.length / pracTarget) * 100));
+
+      container.innerHTML = `
+        <div>
+          <div class="flex justify-between text-xs font-bold mb-1">
+            <span>學科模擬測驗達成率（階段目標 ${quizTarget} 回）</span>
+            <span class="text-emerald-700">${quizRecs.length} / ${quizTarget} 回 (${quizPct}%)</span>
+          </div>
+          <div class="w-full bg-slate-200 rounded-full h-2.5"><div class="bg-emerald-600 h-2.5 rounded-full" style="width:${quizPct}%"></div></div>
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-bold mb-1">
+            <span>植物與資材識別熟練度</span>
+            <span class="text-teal-700">${masteredCount} / ${totalCards} 張 (${rate}%)</span>
+          </div>
+          <div class="w-full bg-slate-200 rounded-full h-2.5"><div class="bg-teal-600 h-2.5 rounded-full" style="width:${rate}%"></div></div>
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-bold mb-1">
+            <span>術科實作累積熟練度（階段目標 ${pracTarget} 次）</span>
+            <span class="text-sky-700">${pracRecs.length} / ${pracTarget} 次 (${pracPct}%)</span>
+          </div>
+          <div class="w-full bg-slate-200 rounded-full h-2.5"><div class="bg-sky-600 h-2.5 rounded-full" style="width:${pracPct}%"></div></div>
+        </div>
+      `;
+
+      // 渲染術科歷史紀錄
+      const histEl = document.getElementById("pracHistoryList");
+      if (pracRecs.length === 0) {
+        histEl.innerHTML = `<p class="text-slate-400">尚無術科練習紀錄。</p>`;
+      } else {
+        histEl.innerHTML = [...pracRecs].reverse().map(r => `
+          <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap justify-between gap-2">
+            <div>
+              <span class="font-bold text-emerald-800">${r.item}</span>
+              <span class="text-slate-500 ml-2">得分：${r.score} 分</span>
+              <p class="text-slate-600 mt-1">${r.note || ""}</p>
+            </div>
+            <span class="text-slate-400">${r.time}</span>
+          </div>
+        `).join("");
+      }
+    }
+
+    // ==================== 學科測驗邏輯 ====================
+    function startQuiz(isWrongMode) {
+      if (!currentStudent) {
+        alert("請先在右上角選擇你的「選手代號」再開始測驗！");
+        return;
+      }
+      if (appData.questions.length === 0) {
+        alert("目前 Google 試算表的「學科題庫」分頁還沒有題目，請老師先匯入題庫！");
+        return;
+      }
+
+      let pool = [];
+      if (isWrongMode) {
+        const wIds = getWrongQuestionIds();
+        pool = appData.questions.filter(q => wIds.includes(String(q.id)));
+        if (pool.length === 0) {
+          alert("太棒了！你目前錯題本沒有待重練的題目。");
+          return;
+        }
+        switchTab("quiz");
+      } else {
+        const year = document.getElementById("quizYearSelect").value;
+        pool = year === "ALL" ? [...appData.questions] : appData.questions.filter(q => q.year === year);
+        pool.sort(() => Math.random() - 0.5);
+        const cntVal = document.getElementById("quizCountSelect").value;
+        if (cntVal !== "ALL") {
+          pool = pool.slice(0, Number(cntVal));
+        }
+      }
+
+      const doShuffle = document.getElementById("quizShuffleSelect").value === "YES";
+      userAnswers = {};
+      currentQuizList = pool.map(item => {
+        let opts = [
+          { key: "A", text: item.A },
+          { key: "B", text: item.B },
+          { key: "C", text: item.C },
+          { key: "D", text: item.D }
+        ];
+        if (doShuffle) {
+          opts.sort(() => Math.random() - 0.5);
+        }
+        return { ...item, displayOpts: opts, isWrongMode };
+      });
+
+      document.getElementById("quizSetupCard").classList.add("hidden");
+      document.getElementById("quizResultArea").classList.add("hidden");
+      document.getElementById("quizActiveArea").classList.remove("hidden");
+      document.getElementById("quizTitleBadge").textContent = isWrongMode ? "錯題本重練" : "學科測驗";
+      updateQuizProgress();
+
+      const listEl = document.getElementById("quizQuestionsList");
+      const labels = ["A", "B", "C", "D"];
+      listEl.innerHTML = currentQuizList.map((q, idx) => `
+        <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200">
+          <div class="flex items-start gap-2 mb-3">
+            <span class="bg-emerald-100 text-emerald-800 text-xs font-bold px-2 py-0.5 rounded shrink-0">第 ${idx + 1} 題</span>
+            <span class="text-xs text-slate-400 shrink-0">[${q.year}年]</span>
+            <p class="font-bold text-slate-800 text-sm leading-relaxed">${q.q}</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${q.displayOpts.map((opt, oIdx) => `
+              <label class="flex items-center gap-2.5 p-3 rounded-lg border border-slate-200 hover:bg-emerald-50 cursor-pointer transition">
+                <input type="radio" name="q_${idx}" value="${opt.key}" onchange="selectAnswer(${idx}, '${opt.key}')" class="accent-emerald-700 w-4 h-4" />
+                <span class="text-sm"><strong class="text-emerald-800">(${labels[oIdx]})</strong> ${opt.text}</span>
+              </label>
+            `).join("")}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function selectAnswer(qIdx, origKey) {
+      userAnswers[qIdx] = origKey;
+      updateQuizProgress();
+    }
+
+    function updateQuizProgress() {
+      const answered = Object.keys(userAnswers).length;
+      document.getElementById("quizProgressText").textContent = `已作答 ${answered} / ${currentQuizList.length} 題`;
+    }
+
+    async function submitQuiz() {
+      const answered = Object.keys(userAnswers).length;
+      if (answered < currentQuizList.length) {
+        if (!confirm(`你還有 ${currentQuizList.length - answered} 題尚未作答，確定要直接交卷嗎？`)) return;
+      }
+
+      let correctCount = 0;
+      let wrongIds = getWrongQuestionIds();
+      const reviewHtml = [];
+
+      currentQuizList.forEach((q, idx) => {
+        const picked = userAnswers[idx] || "";
+        // 支援單選或官方送分多重正解（如 "BC"）
+        const isCorrect = picked !== "" && q.ans.includes(picked);
+        if (isCorrect) {
+          correctCount++;
+          wrongIds = wrongIds.filter(id => id !== String(q.id));
+        } else {
+          wrongIds.push(String(q.id));
+        }
+
+        const correctTexts = q.ans.split("").map(k => `(${k}) ${q[k]}`).join(" 或 ");
+        const pickedText = picked ? `(${picked}) ${q[picked]}` : "未作答";
+
+        reviewHtml.push(`
+          <div class="p-4 rounded-xl border ${isCorrect ? "bg-emerald-50/50 border-emerald-200" : "bg-rose-50 border-rose-200"}">
+            <p class="text-sm font-bold text-slate-800 mb-1">${isCorrect ? "✅" : "❌"} ${idx + 1}. ${q.q}</p>
+            <p class="text-xs ${isCorrect ? "text-emerald-700" : "text-rose-700"} font-bold">你的作答：${pickedText} ｜ 正確答案：${correctTexts}</p>
+            ${q.note ? `<p class="text-xs text-slate-500 mt-1">📖 出處解析：${q.note}</p>` : ""}
+          </div>
+        `);
+      });
+
+      saveWrongQuestionIds(wrongIds);
+      const score = Math.round((correctCount / currentQuizList.length) * 100);
+
+      document.getElementById("quizActiveArea").classList.add("hidden");
+      document.getElementById("quizResultArea").classList.remove("hidden");
+      document.getElementById("quizScoreText").textContent = `${score} 分`;
+      document.getElementById("quizScoreDetail").textContent = `答對 ${correctCount} 題 / 共 ${currentQuizList.length} 題`;
+      document.getElementById("quizReviewList").innerHTML = reviewHtml.join("");
+
+      // 寫入雲端試算表
+      await postToAPI({
+        action: "addRecord",
+        student: currentStudent,
+        type: "學科測驗",
+        item: document.getElementById("quizTitleBadge").textContent,
+        score: score,
+        note: `答對 ${correctCount}/${currentQuizList.length} 題`
+      });
+      await syncAllData(false);
+    }
+
+    function resetQuizView() {
+      document.getElementById("quizResultArea").classList.add("hidden");
+      document.getElementById("quizSetupCard").classList.remove("hidden");
+    }
+
+    function renderWrongBook() {
+      const container = document.getElementById("wrongListContainer");
+      const wIds = getWrongQuestionIds();
+      const wrongQs = appData.questions.filter(q => wIds.includes(String(q.id)));
+
+      if (!currentStudent) {
+        container.innerHTML = `<p class="text-xs text-slate-400">請先選擇選手代號。</p>`;
+        return;
+      }
+      if (wrongQs.length === 0) {
+        container.innerHTML = `<p class="text-sm text-emerald-700 font-bold py-6 text-center">🎉 目前沒有錯題紀錄，繼續保持！</p>`;
+        return;
+      }
+      container.innerHTML = wrongQs.map((q, i) => `
+        <div class="p-4 rounded-xl bg-rose-50/60 border border-rose-200">
+          <div class="flex justify-between items-start gap-2">
+            <p class="text-sm font-bold text-slate-800">${i + 1}. [${q.year}年] ${q.q}</p>
+            <button onclick="removeWrongId('${q.id}')" class="text-xs text-slate-400 hover:text-slate-700 shrink-0">移出</button>
+          </div>
+          <p class="text-xs text-emerald-800 font-bold mt-1.5">正確答案：${q.ans.split("").map(k => `(${k}) ${q[k]}`).join(" / ")}</p>
+          ${q.note ? `<p class="text-xs text-slate-500 mt-1">${q.note}</p>` : ""}
+        </div>
+      `).join("");
+    }
+
+    function removeWrongId(id) {
+      const wIds = getWrongQuestionIds().filter(x => x !== String(id));
+      saveWrongQuestionIds(wIds);
+    }
+
+    // ==================== 識別閃卡邏輯 ====================
+    function filterFlashcards() {
+      const mode = document.getElementById("idFilterSelect").value;
+      const statusMap = JSON.parse(localStorage.getItem(`horti_id_${currentStudent}`) || "{}");
+      if (mode === "WEAK") {
+        fcFiltered = appData.idCards.filter(c => statusMap[c.id] === "WEAK");
+      } else {
+        fcFiltered = [...appData.idCards];
+      }
+      fcIndex = 0;
+      renderFlashcard();
+    }
+
+    function renderFlashcard() {
+      const emptyEl = document.getElementById("emptyIdNotice");
+      const boxEl = document.getElementById("flashcardBox");
+      if (fcFiltered.length === 0) {
+        emptyEl.classList.remove("hidden");
+        boxEl.classList.add("hidden");
+        return;
+      }
+      emptyEl.classList.add("hidden");
+      boxEl.classList.remove("hidden");
+
+      const card = fcFiltered[fcIndex];
+      const statusMap = JSON.parse(localStorage.getItem(`horti_id_${currentStudent}`) || "{}");
+      const st = statusMap[card.id];
+
+      document.getElementById("fcCounter").textContent = `第 ${fcIndex + 1} / ${fcFiltered.length} 張（${card.year}年）`;
+      const badge = document.getElementById("fcStatusBadge");
+      if (st === "MASTERED") {
+        badge.textContent = "✅ 已熟練";
+        badge.className = "px-2 py-0.5 rounded bg-emerald-100 text-emerald-800";
+      } else if (st === "WEAK") {
+        badge.textContent = "⚠️ 需加強";
+        badge.className = "px-2 py-0.5 rounded bg-rose-100 text-rose-800";
+      } else {
+        badge.textContent = "未標記";
+        badge.className = "px-2 py-0.5 rounded bg-slate-100 text-slate-600";
+      }
+
+      document.getElementById("fcImage").src = card.img;
+      document.getElementById("fcName").textContent = card.name;
+      document.getElementById("fcNote").textContent = card.note || "";
+      document.getElementById("fcAnswerBox").classList.add("hidden");
+      document.getElementById("fcPromptHint").classList.remove("hidden");
+    }
+
+    function flipCard() {
+      document.getElementById("fcAnswerBox").classList.toggle("hidden");
+      document.getElementById("fcPromptHint").classList.toggle("hidden");
+    }
+
+    function prevCard() {
+      if (fcFiltered.length === 0) return;
+      fcIndex = (fcIndex - 1 + fcFiltered.length) % fcFiltered.length;
+      renderFlashcard();
+    }
+
+    function markCard(status) {
+      if (!currentStudent) {
+        alert("請先選擇選手代號！");
+        return;
+      }
+      const card = fcFiltered[fcIndex];
+      const key = `horti_id_${currentStudent}`;
+      const statusMap = JSON.parse(localStorage.getItem(key) || "{}");
+      statusMap[card.id] = status;
+      localStorage.setItem(key, JSON.stringify(statusMap));
+      refreshStudentDashboard();
+      fcIndex = (fcIndex + 1) % fcFiltered.length;
+      renderFlashcard();
+    }
+
+    // ==================== 術科訓練邏輯 ====================
+    function renderPracSOP() {
+      const idx = document.getElementById("pracSelect").value;
+      const box = document.getElementById("pracSopContent");
+      if (idx === "") {
+        box.textContent = "請選擇術科項目以檢視標準作業流程（SOP）與扣分重點。";
+        return;
+      }
+      const item = appData.practices[Number(idx)];
+      document.getElementById("pracInputName").value = item.name;
+      box.textContent = `【SOP 與扣分重點】\n${item.sop || "無"}\n\n【評分標準細項】\n${item.criteria || "無"}`;
+    }
+
+    async function submitPracticeRecord() {
+      if (!currentStudent) {
+        alert("請先在右上角選擇你的選手代號！");
+        return;
+      }
+      const item = document.getElementById("pracInputName").value.trim();
+      const timeSpent = document.getElementById("pracInputTime").value.trim();
+      const score = document.getElementById("pracInputScore").value.trim();
+      const note = document.getElementById("pracInputNote").value.trim();
+
+      if (!item) {
+        alert("請輸入或選擇術科練習項目名稱！");
+        return;
+      }
+
+      await postToAPI({
+        action: "addRecord",
+        student: currentStudent,
+        type: "術科練習",
+        item: item,
+        score: score || "完成練習",
+        note: `花費時間：${timeSpent || "--"} 分鐘｜${note}`
+      });
+
+      alert("✅ 術科練習紀錄已成功儲存至雲端！");
+      document.getElementById("pracInputTime").value = "";
+      document.getElementById("pracInputScore").value = "";
+      document.getElementById("pracInputNote").value = "";
+      await syncAllData(false);
+    }
+
+    // ==================== 老師管理後台 ====================
+    function openAdminModal() {
+      document.getElementById("adminModal").classList.remove("hidden");
+    }
+    function closeAdminModal() {
+      document.getElementById("adminModal").classList.add("hidden");
+    }
+
+    async function verifyAdminLogin() {
+      const pwd = document.getElementById("adminPwdInput").value.trim();
+      const res = await postToAPI({ action: "verifyAdmin", password: pwd });
+      if (res.status === "ok") {
+        adminPassword = pwd;
+        closeAdminModal();
+        document.getElementById("tab-admin").classList.remove("hidden");
+        switchTab("admin");
+        renderAdminPanel();
+      } else {
+        alert("❌ 密碼錯誤，請重新確認！");
+      }
+    }
+
+    function renderAdminPanel() {
+      document.getElementById("adminExamDate").value = appData.config["比賽日期"] || "2027-10-15";
+      document.getElementById("adminStudents").value = appData.config["選手名單"] || "選手A,選手B,選手C,選手D,選手E";
+      document.getElementById("adminAnnouncement").value = appData.config["公告內容"] || "";
+
+      const students = (appData.config["選手名單"] || "選手A,選手B,選手C,選手D,選手E").split(",").map(s => s.trim());
+      const tbody = document.getElementById("adminSummaryTable");
+      tbody.innerHTML = students.map(st => {
+        const recs = appData.records.filter(r => r.student === st);
+        const qRecs = recs.filter(r => r.type === "學科測驗");
+        const pRecs = recs.filter(r => r.type === "術科練習");
+        const avg = qRecs.length ? Math.round(qRecs.reduce((a, b) => a + Number(b.score || 0), 0) / qRecs.length) + " 分" : "--";
+        const latest = recs.length ? `${recs[recs.length - 1].type} (${recs[recs.length - 1].time})` : "尚無紀錄";
+        return `
+          <tr>
+            <td class="p-2.5 font-bold text-emerald-800">${st}</td>
+            <td class="p-2.5">${qRecs.length} 次</td>
+            <td class="p-2.5">${avg}</td>
+            <td class="p-2.5">${pRecs.length} 次</td>
+            <td class="p-2.5 text-slate-500">${latest}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function saveAdminConfig() {
+      const res = await postToAPI({
+        action: "updateConfig",
+        password: adminPassword,
+        examDate: document.getElementById("adminExamDate").value,
+        students: document.getElementById("adminStudents").value,
+        announcement: document.getElementById("adminAnnouncement").value
+      });
+      if (res.status === "ok") {
+        alert("✅ 設定已更新並同步至雲端！");
+        await syncAllData(false);
+        renderAdminPanel();
+      } else {
+        alert("更新失敗：" + res.message);
+      }
+    }
+
+    // 共用 API POST 函式
+    async function postToAPI(payload) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
+    // 分頁切換
+    function switchTab(tabName) {
+      ["dashboard", "quiz", "wrong", "flashcard", "practice", "admin"].forEach(t => {
+        document.getElementById(`view-${t}`).classList.add("hidden");
+        const btn = document.getElementById(`tab-${t}`);
+        if (btn) {
+          btn.classList.remove("border-amber-400", "text-amber-300");
+          btn.classList.add("border-transparent", "text-emerald-100");
+        }
+      });
+      document.getElementById(`view-${tabName}`).classList.remove("hidden");
+      const activeBtn = document.getElementById(`tab-${tabName}`);
+      if (activeBtn) {
+        activeBtn.classList.add("border-amber-400", "text-amber-300");
+        activeBtn.classList.remove("border-transparent", "text-emerald-100");
+      }
+    }
+  </script>
+</body>
+</html>
